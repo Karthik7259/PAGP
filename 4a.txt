@@ -1,0 +1,80 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <gd.h>
+#include <omp.h>
+
+int main(int argc, char *argv[]) {
+
+    if (argc != 3) {
+        printf("Usage: %s <in.png> <out.png>\n", argv[0]);
+        exit(1);
+    }
+
+    FILE *ifp = fopen(argv[1], "rb");
+    FILE *ofp = fopen(argv[2], "wb");
+
+    if (ifp == NULL || ofp == NULL) {
+        printf("Error opening files!\n");
+        if (ifp) fclose(ifp);
+        if (ofp) fclose(ofp);
+        return 1;
+    }
+
+    double t = omp_get_wtime();
+
+    gdImagePtr img = gdImageCreateFromPng(ifp);
+
+    if (img == NULL) {
+        printf("Error reading PNG image!\n");
+        fclose(ifp);
+        fclose(ofp);
+        return 1;
+    }
+
+    int w = gdImageSX(img);
+    int h = gdImageSY(img);
+
+    printf("Image size: %d x %d pixels\n", w, h);
+
+    #pragma omp parallel for
+    for (int x = 0; x < w; x++) {
+        for (int y = 0; y < h; y++) {
+
+            int color = gdImageGetPixel(img, x, y);
+
+            int avgColor = (
+                gdImageRed(img, color) +
+                gdImageGreen(img, color) +
+                gdImageBlue(img, color)
+            ) / 3;
+
+            int newColor = gdImageColorAllocate(
+                img, avgColor, avgColor, avgColor
+            );
+
+            #pragma omp critical
+            gdImageSetPixel(img, x, y, newColor);
+        }
+    }
+
+    gdImagePng(img, ofp);
+
+    gdImageDestroy(img);
+
+    fclose(ifp);
+    fclose(ofp);
+
+    t = omp_get_wtime() - t;
+
+    printf("Time: %f seconds\n", t);
+
+    return 0;
+}
+
+Compile:
+gcc 4a-image.c -o 4a -fopenmp -lgd
+
+Run:
+./4a input.png output.png
+
+Replace input.png with an existing PNG image. The output is saved as output.png.
